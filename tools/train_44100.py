@@ -36,10 +36,18 @@ def train(template,dry,wet,output,steps=2000,lr=0.0003):
         raise ValueError("Training and validation segments too short")
     opt=torch.optim.Adam(model.parameters(),lr=lr)
     rng=torch.Generator().manual_seed(42)
-    def loss_at(start):
+    floor=max(float(y[:split].square().mean())*0.01,1e-8)
+    scheduler=torch.optim.lr_scheduler.CosineAnnealingLR(opt,T_max=steps,eta_min=lr*0.05)
+    def loss_at(start,training=False):
         pred=model(x[start:start+rf+block-1],pad_start=False)
         target=y[start+rf-1:start+rf+block-1]
-        return (pred-target).square().mean()/target.square().mean().clamp_min(1e-8)
+        loss=(pred-target).square().mean()/target.square().mean().clamp_min(floor)
+        if training:
+            for n in (256,1024):
+                a=torch.fft.rfft(pred.reshape(-1,n)*torch.hann_window(n))
+                b=torch.fft.rfft(target.reshape(-1,n)*torch.hann_window(n))
+                loss=loss+0.05*(a.abs()-b.abs()).square().mean()/b.abs().square().mean().clamp_min(floor*n)
+        return loss
     def save_best():
         with tempfile.TemporaryDirectory(dir=output) as d:
             model.export(Path(d))
@@ -59,9 +67,16 @@ def train(template,dry,wet,output,steps=2000,lr=0.0003):
         model.train()
         start=int(torch.randint(0,split-rf-block+2,(1,),generator=rng))
         opt.zero_grad()
-        loss=loss_at(start)
-        loss.backward()
+        losses=[]
+        for j in range(4):
+            if j: start=int(torch.randint(0,split-rf-block+2,(1,),generator=rng))
+            l=loss_at(start,training=True)
+            (l/4).backward()
+            losses.append(l.detach())
+        loss=torch.stack(losses).mean()
+        torch.nn.utils.clip_grad_norm_(model.parameters(),1.0)
         opt.step()
+        scheduler.step()
         if i%100==0 or i==steps-1:
             model.eval()
             with torch.no_grad():

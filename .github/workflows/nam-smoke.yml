@@ -1,0 +1,17 @@
+name: Official NAM smoke test
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install neural-amp-modeler==0.13.0
+      - run: python -c "import nam, torch; from nam.models import init_from_nam; print(torch.__version__); print(init_from_nam)"
+      - run: nam-full --help

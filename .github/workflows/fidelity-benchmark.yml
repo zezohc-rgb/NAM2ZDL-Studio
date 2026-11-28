@@ -1,0 +1,36 @@
+name: A2Lite fidelity benchmark
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fidelity-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        steps: [2000, 5000, 10000]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      NAM_STEPS: ${{ matrix.steps }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libportaudio2
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install neural-amp-modeler==0.13.0
+      - name: Measure held-out fidelity
+        run: |
+          set -o pipefail
+          python -m tests.trainer_pipeline | tee benchmark.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fidelity-${{ matrix.steps }}
+          path: benchmark.log

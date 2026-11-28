@@ -1,4 +1,6 @@
 import argparse
+import tempfile
+import os
 import json
 from pathlib import Path
 import numpy as np
@@ -38,11 +40,21 @@ def train(template,dry,wet,output,steps=2000,lr=0.0003):
         pred=model(x[start:start+rf+block-1],pad_start=False)
         target=y[start+rf-1:start+rf+block-1]
         return (pred-target).square().mean()/target.square().mean().clamp_min(1e-8)
+    def save_best():
+        with tempfile.TemporaryDirectory(dir=output) as d:
+            model.export(Path(d))
+            files=list(Path(d).glob("*.nam"))
+            if len(files)!=1:
+                raise RuntimeError("Expected exactly one exported NAM")
+            exported=json.loads(files[0].read_text())
+            if exported["sample_rate"]!=44100 or len(exported["weights"])!=1871:
+                raise RuntimeError("Invalid exported model")
+            os.replace(files[0],output/"best.nam")
     model.eval()
     with torch.no_grad():
         best=float(torch.stack([loss_at(s) for s in range(split,len(x)-rf-block+2,rf+block)]).mean())
     print("baseline_validation_esr",best,flush=True)
-    model.export(output)
+    save_best()
     for i in range(steps):
         model.train()
         start=int(torch.randint(0,split-rf-block+2,(1,),generator=rng))
@@ -57,7 +69,8 @@ def train(template,dry,wet,output,steps=2000,lr=0.0003):
             print(i,float(loss),val,flush=True)
             if np.isfinite(val) and val<best:
                 best=val
-                model.export(output)
+                save_best()
+    (output/"validation.json").write_text(json.dumps({"best_validation_esr":best,"steps":steps,"learning_rate":lr},allow_nan=False,indent=2))
     return best
 
 if __name__=="__main__":

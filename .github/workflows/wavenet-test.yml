@@ -1,0 +1,17 @@
+name: WaveNet training test
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y libportaudio2
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install neural-amp-modeler==0.13.0
+      - run: python tests/wavenet_roundtrip.py

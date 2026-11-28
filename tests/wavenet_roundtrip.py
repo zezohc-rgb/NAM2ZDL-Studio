@@ -7,7 +7,7 @@ from nam.models import WaveNet, init_from_nam
 torch.manual_seed(42)
 torch.set_num_threads(2)
 # Synthetic topology test, not a certified A2Lite configuration.
-cfg={"layers_configs":[{"input_size":1,"condition_size":1,"head_size":1,"channels":3,"kernel_size":2,"dilations":[1,2,4,8,16,32,64,128,256,512,1,2,4,8,16,32,64,128,256,512,1,2,4],"activation":"Tanh","gated":False,"head_bias":True}],"head":None,"head_scale":0.02,"sample_rate":44100}
+cfg={"layers_configs":[{"input_size":1,"condition_size":1,"head":{"out_channels":1,"kernel_size":1,"bias":True},"channels":3,"kernel_size":2,"dilations":[1,2,4,8,16,32,64,128,256,512,1,2,4,8,16,32,64,128,256,512,1,2,4],"activation":"Tanh"}],"head":None,"head_scale":0.02,"sample_rate":44100}
 model=WaveNet.init_from_config(cfg)
 x=torch.randn(4096)*.1
 with torch.no_grad():

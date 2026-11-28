@@ -26,9 +26,12 @@ with tempfile.TemporaryDirectory() as d:
         y=teacher(x,pad_start=True).numpy()
     sf.write(p/"dry.wav",resample_poly(x.numpy(),147,160),44100,subtype="FLOAT")
     sf.write(p/"wet.wav",resample_poly(y,147,160),44100,subtype="FLOAT")
-    best=train(source,p/"dry.wav",p/"wet.wav",p/"output",steps=10)
+    best=train(source,p/"dry.wav",p/"wet.wav",p/"output",steps=200)
     assert np.isfinite(best)
     result=json.loads(next((p/"output").glob("*.nam")).read_text())
     assert result["sample_rate"]==44100
     assert len(result["weights"])==1871
+    report=json.loads((p/"output"/"validation.json").read_text())
+    assert report["best_validation_esr"]==best
+    assert report["steps"]==200
     print("validation_esr",best)

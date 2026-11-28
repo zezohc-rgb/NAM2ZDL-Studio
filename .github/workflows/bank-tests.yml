@@ -1,0 +1,18 @@
+name: Bank regression tests
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/*bank*.py'
+      - 'tools/weight_codec.py'
+      - '.github/workflows/bank-tests.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy
+      - run: python -m unittest discover -s tools -p 'test_bank*.py' -v

@@ -1,5 +1,7 @@
 import argparse
 import json
+from pathlib import Path
+import numpy as np
 import torch
 import soundfile as sf
 from nam.models import init_from_nam
@@ -10,12 +12,20 @@ def train(template,dry,wet,output,steps=2000,lr=0.0003):
     layers=cfg["config"]["layers"]
     if cfg["architecture"]!="WaveNet" or len(layers)!=1 or layers[0]["channels"]!=3 or len(layers[0]["dilations"])!=23:
         raise ValueError("Expected standalone 23-layer 3-channel WaveNet")
+    if len(cfg["weights"]) != 1871:
+        raise ValueError("Expected 1871 weights")
+    if steps < 1:
+        raise ValueError("Expected positive training steps")
     cfg["sample_rate"]=44100
     model=init_from_nam(cfg)
     x,sr=sf.read(dry,dtype="float32")
     y,sy=sf.read(wet,dtype="float32")
     if sr!=44100 or sy!=sr or x.shape!=y.shape or x.ndim!=1:
         raise ValueError("Expected aligned 44.1 kHz mono pair")
+    if not np.isfinite(x).all() or not np.isfinite(y).all():
+        raise ValueError("Nonfinite audio")
+    output=Path(output)
+    output.mkdir(parents=True,exist_ok=True)
     x,y=torch.from_numpy(x),torch.from_numpy(y)
     rf=model.receptive_field
     block=4096
@@ -28,7 +38,11 @@ def train(template,dry,wet,output,steps=2000,lr=0.0003):
         pred=model(x[start:start+rf+block-1],pad_start=False)
         target=y[start+rf-1:start+rf+block-1]
         return (pred-target).square().mean()/target.square().mean().clamp_min(1e-8)
-    best=float("inf")
+    model.eval()
+    with torch.no_grad():
+        best=float(torch.stack([loss_at(s) for s in range(split,len(x)-rf-block+2,rf+block)]).mean())
+    print("baseline_validation_esr",best,flush=True)
+    model.export(output)
     for i in range(steps):
         model.train()
         start=int(torch.randint(0,split-rf-block+2,(1,),generator=rng))
@@ -41,7 +55,7 @@ def train(template,dry,wet,output,steps=2000,lr=0.0003):
             with torch.no_grad():
                 val=float(torch.stack([loss_at(s) for s in range(split,len(x)-rf-block+2,rf+block)]).mean())
             print(i,float(loss),val,flush=True)
-            if val<best:
+            if np.isfinite(val) and val<best:
                 best=val
                 model.export(output)
     return best

@@ -1,5 +1,6 @@
 import torch
 import tempfile
+import os
 import json
 from pathlib import Path
 from nam.models import WaveNet, init_from_nam
@@ -26,12 +27,19 @@ with tempfile.TemporaryDirectory() as d:
         y=teacher(x,pad_start=True).numpy()
     sf.write(p/"dry.wav",resample_poly(x.numpy(),147,160),44100,subtype="FLOAT")
     sf.write(p/"wet.wav",resample_poly(y,147,160),44100,subtype="FLOAT")
-    best=train(source,p/"dry.wav",p/"wet.wav",p/"output",steps=200)
+    best=train(source,p/"dry.wav",p/"wet.wav",p/"output",steps=int(os.environ.get("NAM_STEPS","200")))
     assert np.isfinite(best)
     result=json.loads(next((p/"output").glob("*.nam")).read_text())
     assert result["sample_rate"]==44100
     assert len(result["weights"])==1871
     report=json.loads((p/"output"/"validation.json").read_text())
     assert report["best_validation_esr"]==best
-    assert report["steps"]==200
-    print("validation_esr",best)
+    assert report["steps"]==int(os.environ.get("NAM_STEPS","200"))
+    loaded=init_from_nam(result).eval()
+    probe=torch.randn(48000)*.2
+    with torch.no_grad():
+        ref=resample_poly(teacher(probe,pad_start=True).numpy(),147,160)
+        pred=loaded(torch.from_numpy(resample_poly(probe.numpy(),147,160)),pad_start=True).numpy()
+    esr=float(np.mean((ref-pred)**2)/max(np.mean(ref**2),1e-15))
+    assert np.isfinite(esr)
+    print(json.dumps({"validation_esr":best,"independent_probe_esr":esr,"steps":report["steps"]}))
